@@ -2,9 +2,9 @@
 // Verbindungseinstellungen
 $host    = 'localhost';
 $port    = 3306;
-$dbname  = 'DEIN_DATENBANKNAME';
-$user    = 'DEIN_BENUTZERNAME';
-$pass    = 'DEIN_PASSWORT';
+$dbname  = 'talitha-loetscher_';
+$user    = 'MaxMuster';
+$pass    = 'OMB$t9s0#gbbwcs4';
 $charset = 'utf8mb4';
 
 // Verbindung mit PDO herstellen
