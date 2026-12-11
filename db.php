@@ -1,11 +1,12 @@
 <?php
 
-$host = 'localhost';
+$host = 'scentax.talitha-loetscher.bbzwinf.ch';
 $port = 3306;
-$dbname = 'spaday';
-$user = 'root';
-$pass = '';
+$dbname = 'talitha-loetscher_';
+$user = 'MaxMuster';
+$pass = 'OMB$t9s0#gbbwcs4';
 $charset = 'utf8mb4';
+
 
 $dsn = "mysql:host=$host;port=$port;dbname=$dbname;charset=$charset";
 
