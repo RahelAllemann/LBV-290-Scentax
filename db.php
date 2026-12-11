@@ -1,13 +1,12 @@
 <?php
-// Verbindungseinstellungen
-$host    = 'localhost';
-$port    = 3306;
-$dbname  = 'talitha-loetscher_';
-$user    = 'MaxMuster';
-$pass    = 'OMB$t9s0#gbbwcs4';
+
+$host = 'localhost';
+$port = 3306;
+$dbname = 'spaday';
+$user = 'root';
+$pass = '';
 $charset = 'utf8mb4';
 
-// Verbindung mit PDO herstellen
 $dsn = "mysql:host=$host;port=$port;dbname=$dbname;charset=$charset";
 
 $options = [
