@@ -209,6 +209,8 @@ try {
     $stmt = $pdo->query("SELECT * FROM `$tabelle`");
     $rows = $stmt->fetchAll();
 
+    echo($row.count);   
+
     // Suchfunktion
     $suche = trim($_GET['suche'] ?? '');
 
