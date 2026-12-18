@@ -1,7 +1,7 @@
 <?php
 session_start();
 require_once 'db.php';
-
+ 
 // Alle erlaubten Tabellen (Basis + dynamisch erstellte)
 $basisTabellen = [
     'adresse',
@@ -15,26 +15,26 @@ $basisTabellen = [
     'warenkorb',
     'warenkorb_produkt'
 ];
-
+ 
 $alleDbTabellen = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
 $tabellen = array_values(array_unique(array_merge($basisTabellen, $alleDbTabellen)));
-
+ 
 // Sicherheitstoken erstellen
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 $csrf = $_SESSION['csrf_token'];
-
+ 
 $tabelle = $_GET['tabelle'] ?? 'kunden_adresse';
 if (!in_array($tabelle, $tabellen, true)) {
     exit('Ungültige Tabelle!');
 }
-
+ 
 $meldung = $_SESSION['meldung'] ?? '';
 unset($_SESSION['meldung']);
 $fehler = '';
 $joinAktiv = !empty($_GET['join']);
-
+ 
 // Hilfsfunktionen
 function whereBedingung(array $pk, array $primaerSchluessel, string $prefix = 'pk'): array {
     $bedingungen = [];
@@ -49,7 +49,7 @@ function whereBedingung(array $pk, array $primaerSchluessel, string $prefix = 'p
     }
     return [implode(' AND ', $bedingungen), $parameter];
 }
-
+ 
 function bearbeitenLink($tabelle, $row, $primaerSchluessel) {
     $pk = [];
     foreach ($primaerSchluessel as $key) {
@@ -61,7 +61,7 @@ function bearbeitenLink($tabelle, $row, $primaerSchluessel) {
         'pk' => $pk
     ]);
 }
-
+ 
 function feldTyp($type) {
     $type = strtolower((string)$type);
     if (str_contains($type, 'date') && !str_contains($type, 'datetime')) {
@@ -75,14 +75,14 @@ function feldTyp($type) {
     }
     return 'text';
 }
-
+ 
 function istBildSpalte(string $spalte, string $wert): bool {
     if (preg_match('/bild|image|foto|img|avatar/i', $spalte)) {
         return true;
     }
     return (bool)preg_match('/\.(jpe?g|png|gif|webp|svg)(\?.*)?$/i', trim($wert));
 }
-
+ 
 function bildPfad(string $wert): string {
     $w = trim($wert);
     if (preg_match('#^https?://#i', $w)) {
@@ -93,7 +93,7 @@ function bildPfad(string $wert): string {
     }
     return ltrim($w, '/');
 }
-
+ 
 function bildUploadSpeichern(string $feld = 'bild_upload'): ?string {
     if (empty($_FILES[$feld]['name']) || $_FILES[$feld]['error'] === UPLOAD_ERR_NO_FILE) {
         return null;
@@ -122,13 +122,13 @@ function bildUploadSpeichern(string $feld = 'bild_upload'): ?string {
     }
     return 'uploads/' . $name;
 }
-
+ 
 // Spalten und Primärschlüssel ermitteln
 try {
     $stmt = $pdo->query("SHOW COLUMNS FROM `$tabelle`");
     $spaltenInfo = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $spalten = array_column($spaltenInfo, 'Field');
-
+ 
     $primaerSchluessel = [];
     foreach ($spaltenInfo as $info) {
         if ($info['Key'] === 'PRI') {
@@ -138,24 +138,24 @@ try {
     if (empty($primaerSchluessel)) {
         exit('Diese Tabelle besitzt keinen Primärschlüssel.');
     }
-
+ 
     // POST-Aktionen: Tabelle erstellen, Datensatz erstellen, Bearbeiten oder Löschen
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!hash_equals($csrf, $_POST['csrf_token'] ?? '')) {
             throw new Exception('Ungültige Sicherheitsanfrage.');
         }
-
+ 
         $aktion = $_POST['aktion'] ?? '';
-
+ 
         // TABELLE ERSTELLEN
         if ($aktion === 'tabelle_erstellen') {
             $neuerName = strtolower(trim($_POST['neue_tabelle'] ?? ''));
             $spaltenEingabe = trim($_POST['neue_spalten'] ?? '');
-
+ 
             if (!preg_match('/^[a-z][a-z0-9_]{1,40}$/', $neuerName)) {
                 throw new Exception('Ungültiger Tabellenname (nur a-z, 0-9, _).');
             }
-
+ 
             $defs = ["`id` INT AUTO_INCREMENT PRIMARY KEY"];
             foreach (array_filter(array_map('trim', explode(',', $spaltenEingabe))) as $sp) {
                 if (!preg_match('/^([a-z][a-z0-9_]{0,30})\s+(VARCHAR\(\d+\)|INT|DECIMAL\(\d+,\d+\)|TEXT|DATE)$/i', $sp, $m)) {
@@ -163,25 +163,25 @@ try {
                 }
                 $defs[] = "`{$m[1]}` " . strtoupper($m[2]);
             }
-
+ 
             $pdo->exec("CREATE TABLE IF NOT EXISTS `$neuerName` (" . implode(', ', $defs) . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
             $_SESSION['meldung'] = "Tabelle '$neuerName' wurde erstellt.";
             header('Location: input.php?tabelle=' . urlencode($neuerName));
             exit;
         }
-
+ 
         // DATENSATZ ERSTELLEN
         if ($aktion === 'erstellen') {
             $werte = $_POST['werte'] ?? [];
             if (!is_array($werte)) {
                 throw new Exception('Ungültige Eingabedaten.');
             }
-
+ 
             $hochgeladen = bildUploadSpeichern();
             $insertSpalten = [];
             $platzhalter = [];
             $params = [];
-
+ 
             foreach ($spaltenInfo as $info) {
                 $spalte = $info['Field'];
                 if (str_contains(strtolower((string)$info['Extra']), 'auto_increment')) {
@@ -199,44 +199,141 @@ try {
                 $platzhalter[] = $ph;
                 $params[$ph] = $wert;
             }
-
+ 
             $sql = "INSERT INTO `$tabelle` (" . implode(', ', $insertSpalten) . ") VALUES (" . implode(', ', $platzhalter) . ")";
             $pdo->prepare($sql)->execute($params);
-
+ 
             $_SESSION['meldung'] = 'Neuer Datensatz wurde erfolgreich erstellt.';
             header('Location: input.php?tabelle=' . urlencode($tabelle));
             exit;
         }
-
+ 
         // Primärschlüsselwerte übernehmen für Bearbeiten / Löschen
         $pk = $_POST['pk'] ?? [];
         if (!is_array($pk)) {
             throw new Exception('Ungültige Datensatz-ID.');
         }
         [$where, $parameter] = whereBedingung($pk, $primaerSchluessel, 'pk');
-
-        // DATENSATZ LÖSCHEN
-        if ($aktion === 'loeschen') {
-            $sql = "DELETE FROM `$tabelle` WHERE $where";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($parameter);
-
-            $_SESSION['meldung'] = 'Datensatz wurde erfolgreich gelöscht.';
-            header('Location: input.php?tabelle=' . urlencode($tabelle));
-            exit;
+ 
+ 
+// DATENSATZ LÖSCHEN
+if ($aktion === 'loeschen') {
+ 
+    try {
+        $pdo->beginTransaction();
+ 
+        // Fremdschlüssel suchen, die auf die aktuelle Tabelle zeigen
+        $fkStmt = $pdo->prepare("
+            SELECT
+                TABLE_NAME,
+                COLUMN_NAME
+            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+            WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+              AND REFERENCED_TABLE_NAME = :tabelle
+        ");
+ 
+        $fkStmt->execute([':tabelle' => $tabelle]);
+        $referenzen = $fkStmt->fetchAll(PDO::FETCH_ASSOC);
+ 
+        // Abhängige reine Verknüpfungstabellen entfernen
+        foreach ($referenzen as $ref) {
+ 
+            $kindTabelle = $ref['TABLE_NAME'];
+            $kindSpalte = $ref['COLUMN_NAME'];
+ 
+            // Spaltennamen sicherstellen
+            if (
+                !preg_match('/^[a-zA-Z0-9_]+$/', $kindTabelle) ||
+                !preg_match('/^[a-zA-Z0-9_]+$/', $kindSpalte)
+            ) {
+                continue;
+            }
+ 
+            // Alle Spalten der Kindtabelle ermitteln
+            $infoStmt = $pdo->query(
+                "SHOW COLUMNS FROM `$kindTabelle`"
+            );
+ 
+            $kindSpalten = $infoStmt->fetchAll(PDO::FETCH_ASSOC);
+ 
+            // Primärschlüssel ermitteln
+            $pkKind = [];
+ 
+            foreach ($kindSpalten as $spalteInfo) {
+                if ($spalteInfo['Key'] === 'PRI') {
+                    $pkKind[] = $spalteInfo['Field'];
+                }
+            }
+ 
+            // Fremdschlüssel der Kindtabelle ermitteln
+            $kindFkStmt = $pdo->prepare("
+                SELECT COLUMN_NAME
+                FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = :kindTabelle
+                  AND REFERENCED_TABLE_NAME IS NOT NULL
+            ");
+ 
+            $kindFkStmt->execute([
+                ':kindTabelle' => $kindTabelle
+            ]);
+ 
+            $kindFks = $kindFkStmt->fetchAll(PDO::FETCH_COLUMN);
+ 
+            // Nur reine Verknüpfungstabellen automatisch löschen.
+            // Beispiel: kunden_adresse
+            $istVerknuepfung =
+                count($kindSpalten) > 0 &&
+                count($pkKind) === count($kindSpalten) &&
+                count($kindFks) === count($kindSpalten);
+ 
+            if ($istVerknuepfung) {
+ 
+                $deleteLink = $pdo->prepare(
+                    "DELETE FROM `$kindTabelle`
+                     WHERE `$kindSpalte` = :wert"
+                );
+ 
+                $deleteLink->execute($parameter);
+            }
         }
-
+ 
+        // Gewünschten Datensatz löschen
+        $sql = "DELETE FROM `$tabelle` WHERE $where";
+ 
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($parameter);
+ 
+        $pdo->commit();
+ 
+        $_SESSION['meldung'] =
+            'Datensatz wurde erfolgreich gelöscht.';
+ 
+    } catch (Throwable $e) {
+ 
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+ 
+        throw $e;
+    }
+ 
+    header('Location: input.php?tabelle=' . urlencode($tabelle));
+    exit;
+}
+ 
+ 
         // DATENSATZ BEARBEITEN
         if ($aktion === 'bearbeiten') {
             $werte = $_POST['werte'] ?? [];
             if (!is_array($werte)) {
                 throw new Exception('Ungültige Eingabedaten.');
             }
-
+ 
             $hochgeladen = bildUploadSpeichern();
             $aenderungen = [];
             $updateParameter = [];
-
+ 
             foreach ($spaltenInfo as $info) {
                 $spalte = $info['Field'];
                 if (in_array($spalte, $primaerSchluessel, true)) {
@@ -245,7 +342,7 @@ try {
                 if (!array_key_exists($spalte, $werte)) {
                     throw new Exception('Ein Feld fehlt: ' . $spalte);
                 }
-
+ 
                 $wert = $werte[$spalte];
                 if ($hochgeladen && istBildSpalte($spalte, (string)$wert)) {
                     $wert = $hochgeladen;
@@ -253,12 +350,12 @@ try {
                 if ($wert === '' && $info['Null'] === 'YES') {
                     $wert = null;
                 }
-
+ 
                 $platzhalter = ':wert_' . count($aenderungen);
                 $aenderungen[] = "`$spalte` = $platzhalter";
                 $updateParameter[$platzhalter] = $wert;
             }
-
+ 
             if (!empty($aenderungen)) {
                 $sql = "UPDATE `$tabelle`
                         SET " . implode(', ', $aenderungen) . "
@@ -266,15 +363,15 @@ try {
                 $stmt = $pdo->prepare($sql);
                 $stmt->execute(array_merge($updateParameter, $parameter));
             }
-
+ 
             $_SESSION['meldung'] = 'Datensatz wurde erfolgreich gespeichert.';
             header('Location: input.php?tabelle=' . urlencode($tabelle));
             exit;
         }
-
+ 
         throw new Exception('Unbekannte Aktion.');
     }
-
+ 
     // Datensatz zum Bearbeiten laden
     $bearbeiten = null;
     if (isset($_GET['bearbeiten'], $_GET['pk'])) {
@@ -290,7 +387,7 @@ try {
             throw new Exception('Datensatz wurde nicht gefunden.');
         }
     }
-
+ 
     // Datensätze laden (Standard oder INNER JOIN)
     if ($joinAktiv) {
         $fkStmt = $pdo->prepare("
@@ -302,7 +399,7 @@ try {
         ");
         $fkStmt->execute([':tabelle' => $tabelle]);
         $fks = $fkStmt->fetchAll(PDO::FETCH_ASSOC);
-
+ 
         $joinSql = '';
         $extraCols = '';
         foreach ($fks as $i => $fk) {
@@ -319,7 +416,7 @@ try {
         $stmt = $pdo->query("SELECT * FROM `$tabelle`");
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
-
+ 
     // Suchfunktion
     $suche = trim($_GET['suche'] ?? '');
     if ($suche !== '') {
@@ -340,7 +437,7 @@ try {
     $bearbeiten = $bearbeiten ?? null;
     $suche = $suche ?? '';
 }
-
+ 
 $anzahl = count($rows ?? []);
 ?>
 <!DOCTYPE html>
@@ -351,11 +448,11 @@ $anzahl = count($rows ?? []);
 <title>SpaDay | Datenbankverwaltung</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap%22 rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
+ 
 <!-- SEITENLEISTE -->
 <aside class="sidebar">
     <div class="logo">SpaDay</div>
@@ -368,20 +465,20 @@ $anzahl = count($rows ?? []);
     <?php endforeach; ?>
     <div class="sidebar-footer">© 2026 SpaDay<br>Database Management</div>
 </aside>
-
+ 
 <!-- HAUPTBEREICH -->
 <main class="main">
     <div class="topbar">
         <div class="topbar-label">SpaDay / Administration</div>
         <div class="admin">● Administrator</div>
     </div>
-
+ 
     <h1>Datenbankverwaltung</h1>
     <p class="intro">Verwalte deine SpaDay-Daten an einem Ort. Du kannst Tabellen anlegen, Datensätze abrufen, erstellen, bearbeiten und löschen.</p>
-
+ 
     <?php if ($meldung): ?><div class="message"><?= htmlspecialchars($meldung) ?></div><?php endif; ?>
     <?php if ($fehler): ?><div class="error"><?= htmlspecialchars($fehler) ?></div><?php endif; ?>
-
+ 
     <!-- STATISTIK -->
     <section class="stats">
         <div class="stat-card">
@@ -397,7 +494,7 @@ $anzahl = count($rows ?? []);
             <div class="stat-number"><?= $anzahl ?></div>
         </div>
     </section>
-
+ 
     <!-- NEUE TABELLE ERSTELLEN -->
     <section class="content-card">
         <details>
@@ -419,24 +516,24 @@ $anzahl = count($rows ?? []);
             </form>
         </details>
     </section>
-
+ 
     <!-- DATENSATZ ERSTELLEN ODER BEARBEITEN -->
     <section class="content-card">
         <div class="card-heading">
             <h2><?= $bearbeiten ? 'Datensatz bearbeiten' : 'Neuen Datensatz erstellen' ?></h2>
             <div class="count"><?= htmlspecialchars($tabelle) ?></div>
         </div>
-
+ 
         <form method="POST" enctype="multipart/form-data" class="edit-form">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
             <input type="hidden" name="aktion" value="<?= $bearbeiten ? 'bearbeiten' : 'erstellen' ?>">
-
+ 
             <?php if ($bearbeiten): ?>
                 <?php foreach ($primaerSchluessel as $key): ?>
                     <input type="hidden" name="pk[<?= htmlspecialchars($key) ?>]" value="<?= htmlspecialchars((string)$bearbeiten[$key]) ?>">
                 <?php endforeach; ?>
             <?php endif; ?>
-
+ 
             <?php foreach ($spaltenInfo as $info):
                 $name = $info['Field'];
                 $istAuto = str_contains(strtolower((string)$info['Extra']), 'auto_increment');
@@ -461,12 +558,12 @@ $anzahl = count($rows ?? []);
                     <?php endif; ?>
                 </div>
             <?php endforeach; ?>
-
+ 
             <div class="field">
                 <label>Bild hochladen (optional → uploads/)</label>
                 <input type="file" name="bild_upload" accept="image/jpeg,image/png,image/gif,image/webp">
             </div>
-
+ 
             <div class="edit-buttons">
                 <button type="submit"><?= $bearbeiten ? 'Änderungen speichern' : 'Datensatz erstellen' ?></button>
                 <?php if ($bearbeiten): ?>
@@ -475,14 +572,14 @@ $anzahl = count($rows ?? []);
             </div>
         </form>
     </section>
-
+ 
     <!-- DATEN ANZEIGEN (GET, SUCHE & INNER JOIN) -->
     <section class="content-card">
         <div class="card-heading">
             <h2><?= htmlspecialchars(ucfirst(str_replace('_', ' ', $tabelle))) ?><?= $joinAktiv ? ' · Inner Join' : '' ?></h2>
             <div class="count"><?= $anzahl ?> Datensätze</div>
         </div>
-
+ 
         <form method="GET" class="filter-form">
             <select name="tabelle">
                 <?php foreach ($tabellen as $name): ?>
@@ -491,18 +588,18 @@ $anzahl = count($rows ?? []);
                     </option>
                 <?php endforeach; ?>
             </select>
-
+ 
             <input type="text" name="suche" placeholder="Datensatz suchen ..." value="<?= htmlspecialchars($suche) ?>">
-
+ 
             <label class="join-check">
                 <input type="checkbox" name="join" value="1" <?= $joinAktiv ? 'checked' : '' ?>>
                 Inner Join
             </label>
-
+ 
             <button type="submit">Suchen</button>
             <a class="btn btn-cancel" href="?tabelle=<?= urlencode($tabelle) ?>">Zurücksetzen</a>
         </form>
-
+ 
         <div class="table-wrapper">
             <table>
                 <thead>
@@ -528,7 +625,7 @@ $anzahl = count($rows ?? []);
                                         <?php endif; ?>
                                     </td>
                                 <?php endforeach; ?>
-
+ 
                                 <?php if (!$joinAktiv): ?>
                                     <td>
                                         <div class="actions">
@@ -557,7 +654,7 @@ $anzahl = count($rows ?? []);
             </table>
         </div>
     </section>
-
+ 
     <div class="footer">SpaDay · Mit Liebe zur Entspannung gestaltet</div>
 </main>
 </body>
