@@ -661,7 +661,7 @@ $anzahl = count($rows ?? []);
         </div>
     </section>
  
-    <div class="footer">SpaDay · Mit Liebe zur Entspannung gestaltet</div>
+    <div class="footer">SpaDay · Leonie Ringwald, Anja Wolf, Talitha Lötscher, Rahel Allemann</div>
 </main>
 </body>
 </html>
