@@ -678,7 +678,7 @@ $anzahl = count($rows ?? []);
         <!-- DATEN ANZEIGEN (GET, SUCHE & INNER JOIN) -->
         <section class="content-card">
             <div class="card-heading">
-                <h2><?= htmlspecialchars(ucfirst(str_replace('_', ' ', $tabelle))) ?><?= $joinAktiv ? ' · Inner Join' : '' ?></h2>
+                <h2><?= htmlspecialchars(ucfirst(str_replace('_', ' ', $tabelle))) ?> · Automatische Verbindungen</h2>
                 <div class="count"><?= $anzahl ?> Datensätze</div>
             </div>
 
@@ -694,9 +694,7 @@ $anzahl = count($rows ?? []);
                 <input type="text" name="suche" placeholder="Datensatz suchen ..." value="<?= htmlspecialchars($suche) ?>">
 
                 <h2>
-                    <?= htmlspecialchars(ucfirst(str_replace('_', ' ', $tabelle))) ?>
-                    · Automatische Verbindungen
-                </h2>
+
 
                 <button type="submit">Suchen</button>
                 <a class="btn btn-cancel" href="?tabelle=<?= urlencode($tabelle) ?>">Zurücksetzen</a>
