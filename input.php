@@ -290,11 +290,17 @@ if ($aktion === 'loeschen') {
             if ($istVerknuepfung) {
  
                 $deleteLink = $pdo->prepare(
-                    "DELETE FROM `$kindTabelle`
-                     WHERE `$kindSpalte` = :wert"
-                );
+                "DELETE FROM `$kindTabelle`
+                 WHERE `$kindSpalte` = :wert"
+
+            );
  
-                $deleteLink->execute($parameter);
+                $deleteLink->execute([
+
+                ':wert' => $pk[$kindSpalte]
+
+        ]);
+ 
             }
         }
  
