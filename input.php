@@ -50,7 +50,7 @@ function whereBedingung(array $pk, array $primaerSchluessel, string $prefix = 'p
     return [implode(' AND ', $bedingungen), $parameter];
 }
 
-function bearbeitenLink($tabelle, $row, $primaerSchluessel)
+function bearbeitenLink(string $tabelle, array $row, array $primaerSchluessel): string
 {
     $pk = [];
     foreach ($primaerSchluessel as $key) {
@@ -63,7 +63,7 @@ function bearbeitenLink($tabelle, $row, $primaerSchluessel)
     ]);
 }
 
-function feldTyp($type)
+function feldTyp(string $type): string
 {
     $type = strtolower((string)$type);
     if (str_contains($type, 'date') && !str_contains($type, 'datetime')) {
@@ -130,6 +130,12 @@ function bildUploadSpeichern(string $feld = 'bild_upload'): ?string
     }
     return 'uploads/' . $name;
 }
+
+// Variablen vor dem try-Block initialisieren, damit sie auch bei einem Fehler definiert sind.
+$spaltenInfo = [];
+$primaerSchluessel = [];
+$dropdownOptionen = [];
+$bearbeiten = null;
 
 // Spalten und Primärschlüssel ermitteln
 try {
