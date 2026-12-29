@@ -2,22 +2,8 @@
 session_start();
 require_once 'db.php';
 
-// Alle erlaubten Tabellen (Basis + dynamisch erstellte)
-$basisTabellen = [
-    'adresse',
-    'bestellposition',
-    'bestellung',
-    'kunden',
-    'kunden_adresse',
-    'produkt',
-    'produktart',
-    'spaday',
-    'warenkorb',
-    'warenkorb_produkt'
-];
-
-$alleDbTabellen = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
-$tabellen = array_values(array_unique(array_merge($basisTabellen, $alleDbTabellen)));
+// Alle Tabellen aus der Datenbank lesen
+$tabellen = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
 
 // Sicherheitstoken erstellen
 if (empty($_SESSION['csrf_token'])) {
@@ -275,85 +261,11 @@ try {
             try {
                 $pdo->beginTransaction();
 
-                // Fremdschlüssel suchen, die auf die aktuelle Tabelle zeigen
-                $fkStmt = $pdo->prepare("
-            SELECT
-                TABLE_NAME,
-                COLUMN_NAME
-            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-            WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
-              AND REFERENCED_TABLE_NAME = :tabelle
-        ");
-
-                $fkStmt->execute([':tabelle' => $tabelle]);
-                $referenzen = $fkStmt->fetchAll(PDO::FETCH_ASSOC);
-
-                // Abhängige reine Verknüpfungstabellen entfernen
-                foreach ($referenzen as $ref) {
-
-                    $kindTabelle = $ref['TABLE_NAME'];
-                    $kindSpalte = $ref['COLUMN_NAME'];
-
-                    // Spaltennamen sicherstellen
-                    if (
-                        !preg_match('/^[a-zA-Z0-9_]+$/', $kindTabelle) ||
-                        !preg_match('/^[a-zA-Z0-9_]+$/', $kindSpalte)
-                    ) {
-                        continue;
-                    }
-
-                    // Alle Spalten der Kindtabelle ermitteln
-                    $infoStmt = $pdo->query(
-                        "SHOW COLUMNS FROM `$kindTabelle`"
-                    );
-
-                    $kindSpalten = $infoStmt->fetchAll(PDO::FETCH_ASSOC);
-
-                    // Primärschlüssel ermitteln
-                    $pkKind = [];
-
-                    foreach ($kindSpalten as $spalteInfo) {
-                        if ($spalteInfo['Key'] === 'PRI') {
-                            $pkKind[] = $spalteInfo['Field'];
-                        }
-                    }
-
-                    // Fremdschlüssel der Kindtabelle ermitteln
-                    $kindFkStmt = $pdo->prepare("
-                SELECT COLUMN_NAME
-                FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = :kindTabelle
-                  AND REFERENCED_TABLE_NAME IS NOT NULL
-            ");
-
-                    $kindFkStmt->execute([
-                        ':kindTabelle' => $kindTabelle
-                    ]);
-
-                    $kindFks = $kindFkStmt->fetchAll(PDO::FETCH_COLUMN);
-
-                    // Nur reine Verknüpfungstabellen automatisch löschen.
-                    // Beispiel: kunden_adresse
-                    $istVerknuepfung =
-                        count($kindSpalten) > 0 &&
-                        count($pkKind) === count($kindSpalten) &&
-                        count($kindFks) === count($kindSpalten);
-
-                    if ($istVerknuepfung) {
-
-                        $deleteLink = $pdo->prepare(
-                            "DELETE FROM `$kindTabelle`
-                 WHERE `$kindSpalte` = :wert"
-
-                        );
-
-                        $deleteLink->execute([
-
-                            ':wert' => $pk[$kindSpalte]
-
-                        ]);
-                    }
+                // Zuerst die Einträge in der Verknüpfungstabelle löschen
+                if ($tabelle === 'kunden' || $tabelle === 'adresse') {
+                    $spalte = $primaerSchluessel[0];
+                    $pdo->prepare("DELETE FROM kunden_adresse WHERE `$spalte` = ?")
+                        ->execute([$pk[$spalte]]);
                 }
 
                 // Gewünschten Datensatz löschen
