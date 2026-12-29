@@ -221,7 +221,7 @@ try {
                 throw new Exception('Ungültige Eingabedaten.');
             }
 
-            $hochgeladen = bildUploadSpeichern();
+            $hochgeladen = ($tabelle === 'produkt') ? bildUploadSpeichern() : null;
             $insertSpalten = [];
             $platzhalter = [];
             $params = [];
@@ -378,7 +378,7 @@ try {
                 throw new Exception('Ungültige Eingabedaten.');
             }
 
-            $hochgeladen = bildUploadSpeichern();
+            $hochgeladen = ($tabelle === 'produkt') ? bildUploadSpeichern() : null;
             $aenderungen = [];
             $updateParameter = [];
 
@@ -696,14 +696,16 @@ $anzahl = count($rows ?? []);
                     </div>
                 <?php endforeach; ?>
 
-                <div class="field">
-                    <label>Neues Produktbild hochladen (optional)</label>
-                    <input type="file" name="bild_upload" accept="image/jpeg,image/png,image/gif,image/webp">
-                    <?php if ($bearbeiten && !empty($bearbeiten['bild'])): ?>
-                        <img class="bild-vorschau" src="<?= htmlspecialchars(bildPfad((string)$bearbeiten['bild'])) ?>" alt="Aktuelles Produktbild">
-                    <?php endif; ?>
-                    <small>JPG, PNG, GIF oder WEBP bis 5 MB. Beim Bearbeiten bleibt das bisherige Bild erhalten, wenn kein neues ausgewählt wird.</small>
-                </div>
+                <?php if ($tabelle === 'produkt'): ?>
+                    <div class="field">
+                        <label>Neues Produktbild hochladen (optional)</label>
+                        <input type="file" name="bild_upload" accept="image/jpeg,image/png,image/gif,image/webp">
+                        <?php if ($bearbeiten && !empty($bearbeiten['bild'])): ?>
+                            <img class="bild-vorschau" src="<?= htmlspecialchars(bildPfad((string)$bearbeiten['bild'])) ?>" alt="Aktuelles Produktbild">
+                        <?php endif; ?>
+                        <small>JPG, PNG, GIF oder WEBP bis 5 MB. Beim Bearbeiten bleibt das bisherige Bild erhalten, wenn kein neues ausgewählt wird.</small>
+                    </div>
+                <?php endif; ?>
 
                 <div class="edit-buttons">
                     <button type="submit"><?= $bearbeiten ? 'Änderungen speichern' : 'Datensatz erstellen' ?></button>
