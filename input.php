@@ -238,7 +238,10 @@ try {
                     continue;
                 }
                 $wert = $werte[$spalte] ?? null;
-                if ($hochgeladen && istBildSpalte($spalte, (string)$wert)) {
+                // Bei Produkten kommt der Bildpfad ausschliesslich aus dem Upload-Feld.
+                if ($tabelle === 'produkt' && $spalte === 'bild') {
+                    $wert = $hochgeladen;
+                } elseif ($hochgeladen && istBildSpalte($spalte, (string)$wert)) {
                     $wert = $hochgeladen;
                 }
                 if ($wert === '' && $info['Null'] === 'YES') {
@@ -396,6 +399,10 @@ try {
                 if (in_array($spalte, $primaerSchluessel, true)) {
                     continue;
                 }
+                // Das Produktbild wird nicht manuell bearbeitet. Ohne neuen Upload bleibt es unverändert.
+                if ($tabelle === 'produkt' && $spalte === 'bild') {
+                    continue;
+                }
                 if (!array_key_exists($spalte, $werte)) {
                     throw new Exception('Ein Feld fehlt: ' . $spalte);
                 }
@@ -411,6 +418,11 @@ try {
                 $platzhalter = ':wert_' . count($aenderungen);
                 $aenderungen[] = "`$spalte` = $platzhalter";
                 $updateParameter[$platzhalter] = $wert;
+            }
+
+            if ($tabelle === 'produkt' && $hochgeladen !== null) {
+                $aenderungen[] = "`bild` = :neues_bild";
+                $updateParameter[':neues_bild'] = $hochgeladen;
             }
 
             if (!empty($aenderungen)) {
@@ -678,6 +690,8 @@ $anzahl = count($rows ?? []);
 
                 <?php foreach ($spaltenInfo as $info):
                     $name = $info['Field'];
+                    // Den Bildpfad bei Produkten nicht als Texteingabe anzeigen.
+                    if ($tabelle === 'produkt' && $name === 'bild') continue;
                     $istAuto = str_contains(strtolower((string)$info['Extra']), 'auto_increment');
                     $istPrimaer = in_array($name, $primaerSchluessel, true);
                     if (!$bearbeiten && $istAuto) continue;
