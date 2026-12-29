@@ -34,6 +34,9 @@ $meldung = $_SESSION['meldung'] ?? '';
 unset($_SESSION['meldung']);
 $fehler = '';
 
+// Erlaubte Jahreszeiten für neue Produkte.
+$saisonOptionen = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
+
 // Hilfsfunktionen
 function whereBedingung(array $pk, array $primaerSchluessel, string $prefix = 'pk'): array
 {
@@ -220,6 +223,9 @@ try {
             if (!is_array($werte)) {
                 throw new Exception('Ungültige Eingabedaten.');
             }
+            if ($tabelle === 'produkt' && !in_array($werte['saison'] ?? '', $saisonOptionen, true)) {
+                throw new Exception('Bitte wähle eine gültige Jahreszeit aus.');
+            }
 
             $hochgeladen = ($tabelle === 'produkt') ? bildUploadSpeichern() : null;
             $insertSpalten = [];
@@ -376,6 +382,9 @@ try {
             $werte = $_POST['werte'] ?? [];
             if (!is_array($werte)) {
                 throw new Exception('Ungültige Eingabedaten.');
+            }
+            if ($tabelle === 'produkt' && !in_array($werte['saison'] ?? '', array_merge($saisonOptionen, ['Weihnachten']), true)) {
+                throw new Exception('Bitte wähle eine gültige Jahreszeit aus.');
             }
 
             $hochgeladen = ($tabelle === 'produkt') ? bildUploadSpeichern() : null;
@@ -678,6 +687,15 @@ $anzahl = count($rows ?? []);
                         <label><?= htmlspecialchars($name) ?><?= $istPrimaer ? ' (Primärschlüssel)' : '' ?></label>
                         <?php if ($bearbeiten && $istPrimaer): ?>
                             <input type="text" class="readonly" value="<?= htmlspecialchars((string)$wert) ?>" disabled>
+                        <?php elseif ($tabelle === 'produkt' && $name === 'saison'): ?>
+                            <select name="werte[saison]" required>
+                                <?php if ($bearbeiten && !in_array((string)$wert, $saisonOptionen, true)): ?>
+                                    <option value="<?= htmlspecialchars((string)$wert) ?>" selected><?= htmlspecialchars((string)$wert) ?> (bisheriger Wert)</option>
+                                <?php endif; ?>
+                                <?php foreach ($saisonOptionen as $saison): ?>
+                                    <option value="<?= htmlspecialchars($saison) ?>" <?= (string)$wert === $saison ? 'selected' : '' ?>><?= htmlspecialchars($saison) ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         <?php elseif (isset($dropdownOptionen[$name])): ?>
                             <select name="werte[<?= htmlspecialchars($name) ?>]" <?= $info['Null'] === 'NO' ? 'required' : '' ?>>
                                 <?php if ($info['Null'] === 'YES'): ?><option value="">– Keine Auswahl –</option><?php endif; ?>
