@@ -478,7 +478,11 @@ try {
             'pa.bezeichnung' => 'Produktart',
             't.bild' => 'Bild'
         ],
-        'produktart' => ['t.produktart_id' => 'Produktart-ID', 't.bezeichnung' => 'Bezeichnung'],
+        'produktart' => [
+            't.produktart_id' => 'Produktart-ID',
+            't.bezeichnung' => 'Bezeichnung',
+            't.beschreibung' => 'Beschreibung'
+        ],
         'spaday' => ['t.spaday_id' => 'Spaday-ID', 't.datum' => 'Datum', 't.Preis' => 'Preis'],
         'warenkorb' => [
             't.warenkorb_id' => 'Warenkorb-ID',
