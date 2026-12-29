@@ -33,72 +33,6 @@ if (!in_array($tabelle, $tabellen, true)) {
 $meldung = $_SESSION['meldung'] ?? '';
 unset($_SESSION['meldung']);
 $fehler = '';
-$joinAktiv = true;
-
-// Automatische Verbindungen für alle SpaDay-Tabellen.
-// Aufbau: [Tabelle, Alias, linkes Alias, linke Spalte, rechte Spalte]
-$joinPlaene = [
-
-    'kunden' => [
-        ['spaday', 'sp', 't', 'spaday_id', 'spaday_id'],
-        ['kunden_adresse', 'ka', 't', 'kunden_id', 'kunden_id'],
-        ['adresse', 'ad', 'ka', 'adresse_id', 'adresse_id'],
-    ],
-
-    'adresse' => [
-        ['kunden_adresse', 'ka', 't', 'adresse_id', 'adresse_id'],
-        ['kunden', 'ku', 'ka', 'kunden_id', 'kunden_id'],
-        ['spaday', 'sp', 'ku', 'spaday_id', 'spaday_id'],
-    ],
-
-    'bestellung' => [
-        ['kunden', 'ku', 't', 'kunden_id', 'kunden_id'],
-        ['spaday', 'sp', 'ku', 'spaday_id', 'spaday_id'],
-    ],
-
-    'bestellposition' => [
-        ['bestellung', 'be', 't', 'bestell_id', 'bestellung_id'],
-        ['produkt', 'pr', 't', 'produkt_id', 'produkt_id'],
-        ['kunden', 'ku', 'be', 'kunden_id', 'kunden_id'],
-        ['spaday', 'sp', 'pr', 'spaday_id', 'spaday_id'],
-        ['produktart', 'pa', 'pr', 'produktart_id', 'produktart_id'],
-    ],
-
-    'produkt' => [
-        ['produktart', 'pa', 't', 'produktart_id', 'produktart_id'],
-        ['spaday', 'sp', 't', 'spaday_id', 'spaday_id'],
-    ],
-
-    'produktart' => [
-        ['produkt', 'pr', 't', 'produktart_id', 'produktart_id'],
-        ['spaday', 'sp', 'pr', 'spaday_id', 'spaday_id'],
-    ],
-
-    'spaday' => [
-        ['kunden', 'ku', 't', 'spaday_id', 'spaday_id'],
-        ['produkt', 'pr', 't', 'spaday_id', 'spaday_id'],
-        ['produktart', 'pa', 'pr', 'produktart_id', 'produktart_id'],
-    ],
-
-    'warenkorb' => [
-        ['kunden', 'ku', 't', 'kunden_id', 'kunden_id'],
-        ['spaday', 'sp', 'ku', 'spaday_id', 'spaday_id'],
-    ],
-
-    'warenkorb_produkt' => [
-        ['warenkorb', 'wa', 't', 'warenkorb_id', 'warenkorb_id'],
-        ['produkt', 'pr', 't', 'produkt_id', 'produkt_id'],
-        ['kunden', 'ku', 'wa', 'kunden_id', 'kunden_id'],
-        ['spaday', 'sp', 'pr', 'spaday_id', 'spaday_id'],
-        ['produktart', 'pa', 'pr', 'produktart_id', 'produktart_id'],
-    ],
-
-    'kunden_adresse' => [
-        ['kunden', 'ku', 't', 'kunden_id', 'kunden_id'],
-        ['adresse', 'ad', 't', 'adresse_id', 'adresse_id'],
-        ['spaday', 'sp', 'ku', 'spaday_id', 'spaday_id'],
-    ],
-];
 
 // Hilfsfunktionen
 function whereBedingung(array $pk, array $primaerSchluessel, string $prefix = 'pk'): array
@@ -172,6 +106,9 @@ function bildUploadSpeichern(string $feld = 'bild_upload'): ?string
     if ($_FILES[$feld]['error'] !== UPLOAD_ERR_OK) {
         throw new Exception('Fehler beim Bildupload.');
     }
+    if ($_FILES[$feld]['size'] > 5 * 1024 * 1024) {
+        throw new Exception('Das Bild darf höchstens 5 MB gross sein.');
+    }
     $finfo = new finfo(FILEINFO_MIME_TYPE);
     $mime = $finfo->file($_FILES[$feld]['tmp_name']);
     $erlaubt = [
@@ -208,6 +145,36 @@ try {
     }
     if (empty($primaerSchluessel)) {
         exit('Diese Tabelle besitzt keinen Primärschlüssel.');
+    }
+
+    // Fremdschlüssel ermitteln: In Formularen werden dafür Dropdowns angezeigt.
+    $fkStmt = $pdo->prepare("
+        SELECT COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
+        FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tabelle
+          AND REFERENCED_TABLE_NAME IS NOT NULL
+    ");
+    $fkStmt->execute([':tabelle' => $tabelle]);
+    $fremdschluessel = $fkStmt->fetchAll(PDO::FETCH_ASSOC);
+    $dropdownOptionen = [];
+    foreach ($fremdschluessel as $fk) {
+        $ziel = $fk['REFERENCED_TABLE_NAME'];
+        $zielSpalte = $fk['REFERENCED_COLUMN_NAME'];
+        $zielInfo = $pdo->query("SHOW COLUMNS FROM `$ziel`")->fetchAll(PDO::FETCH_ASSOC);
+        $zielSpalten = array_column($zielInfo, 'Field');
+        $anzeigeAusdruck = '`' . ($zielSpalten[1] ?? $zielSpalte) . '`';
+        if ($ziel === 'kunden' && in_array('vorname', $zielSpalten, true) && in_array('nachname', $zielSpalten, true)) {
+            $anzeigeAusdruck = "CONCAT(vorname, ' ', nachname)";
+        } else {
+            foreach (['produktname', 'bezeichnung', 'nachname', 'datum', 'strasse'] as $bevorzugt) {
+                if (in_array($bevorzugt, $zielSpalten, true)) {
+                    $anzeigeAusdruck = '`' . $bevorzugt . '`';
+                    break;
+                }
+            }
+        }
+        $optionStmt = $pdo->query("SELECT `$zielSpalte` AS id, $anzeigeAusdruck AS text FROM `$ziel` ORDER BY `$zielSpalte`");
+        $dropdownOptionen[$fk['COLUMN_NAME']] = $optionStmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     // POST-Aktionen: Tabelle erstellen, Datensatz erstellen, Bearbeiten oder Löschen
@@ -455,7 +422,8 @@ try {
             throw new Exception('Ungültiger Datensatz.');
         }
         [$where, $editParams] = whereBedingung($pk, $primaerSchluessel, 'edit');
-        $stmt = $pdo->prepare("SELECT * FROM `$tabelle` WHERE $where");
+        $editSpalten = implode(', ', array_map(fn($feld) => "`$feld`", $spalten));
+        $stmt = $pdo->prepare("SELECT $editSpalten FROM `$tabelle` WHERE $where");
         $stmt->execute($editParams);
         $bearbeiten = $stmt->fetch();
         if (!$bearbeiten) {
@@ -463,60 +431,112 @@ try {
         }
     }
 
-    // Datensätze laden (Standard oder INNER JOIN)
-    // Datensätze mit automatischen Tabellenverbindungen laden
+    // Nur die wichtigsten Spalten anzeigen. Die Datenbankstruktur bleibt unverändert.
+    $anzeigen = [
+        'kunden' => [
+            't.kunden_id' => 'Kunden-ID',
+            't.nachname' => 'Nachname',
+            't.vorname' => 'Vorname',
+            't.email' => 'E-Mail',
+            't.telefonnummer' => 'Telefonnummer'
+        ],
+        'adresse' => [
+            't.adresse_id' => 'Adress-ID',
+            't.strasse' => 'Strasse',
+            't.hausnummer' => 'Hausnummer',
+            't.PLZ' => 'PLZ',
+            't.ort' => 'Ort',
+            "GROUP_CONCAT(DISTINCT CONCAT(ku.vorname, ' ', ku.nachname) SEPARATOR ', ')" => 'Kunde(n)'
+        ],
+        'bestellung' => [
+            't.bestellung_id' => 'Bestellungs-ID',
+            't.datum' => 'Datum',
+            't.gesamtbetrag' => 'Gesamtbetrag',
+            't.Zahlung' => 'Zahlungsart',
+            'ku.nachname' => 'Kundenname',
+            'ku.vorname' => 'Kundenvorname',
+            'sp.datum' => 'Spaday-Datum',
+            'sp.Preis' => 'Spaday-Preis'
+        ],
+        'bestellposition' => [
+            't.bestell_id' => 'Bestellungs-ID',
+            'pr.produktname' => 'Produktname',
+            't.menge' => 'Menge',
+            't.einzelpreis' => 'Einzelpreis'
+        ],
+        'produkt' => [
+            't.produkt_id' => 'Produkt-ID',
+            't.produktname' => 'Produktname',
+            't.preis' => 'Preis',
+            't.saison' => 'Saison',
+            'pa.bezeichnung' => 'Produktart',
+            't.bild' => 'Bild'
+        ],
+        'produktart' => ['t.produktart_id' => 'Produktart-ID', 't.bezeichnung' => 'Bezeichnung'],
+        'spaday' => ['t.spaday_id' => 'Spaday-ID', 't.datum' => 'Datum', 't.Preis' => 'Preis'],
+        'warenkorb' => [
+            't.warenkorb_id' => 'Warenkorb-ID',
+            't.datum' => 'Datum',
+            't.uhrzeit' => 'Uhrzeit',
+            'ku.nachname' => 'Kundenname',
+            'ku.vorname' => 'Vorname'
+        ],
+        'warenkorb_produkt' => [
+            't.warenkorb_id' => 'Warenkorb-ID',
+            'pr.produktname' => 'Produktname',
+            't.menge' => 'Menge'
+        ],
+        'kunden_adresse' => [
+            't.kunden_id' => 'Kunden-ID',
+            'ku.vorname' => 'Vorname',
+            'ku.nachname' => 'Nachname',
+            't.adresse_id' => 'Adress-ID',
+            'ad.strasse' => 'Strasse',
+            'ad.ort' => 'Ort'
+        ]
+    ];
 
-    $joinSql = '';
-    $selectSql = ["`t`.*"];
+    $joins = [
+        'kunden' => '',
+        'adresse' => 'LEFT JOIN kunden_adresse ka ON t.adresse_id = ka.adresse_id LEFT JOIN kunden ku ON ka.kunden_id = ku.kunden_id',
+        'bestellung' => 'LEFT JOIN kunden ku ON t.kunden_id = ku.kunden_id LEFT JOIN spaday sp ON ku.spaday_id = sp.spaday_id',
+        'bestellposition' => 'LEFT JOIN produkt pr ON t.produkt_id = pr.produkt_id',
+        'produkt' => 'LEFT JOIN produktart pa ON t.produktart_id = pa.produktart_id',
+        'warenkorb' => 'LEFT JOIN kunden ku ON t.kunden_id = ku.kunden_id',
+        'warenkorb_produkt' => 'LEFT JOIN produkt pr ON t.produkt_id = pr.produkt_id',
+        'kunden_adresse' => 'LEFT JOIN kunden ku ON t.kunden_id = ku.kunden_id LEFT JOIN adresse ad ON t.adresse_id = ad.adresse_id'
+    ];
+
+    $auswahl = $anzeigen[$tabelle] ?? [];
+    // Bei selbst angelegten Tabellen werden deren vorhandene Spalten einzeln aufgelistet.
+    if (!$auswahl) {
+        foreach ($spaltenInfo as $info) {
+            $feld = $info['Field'];
+            $auswahl["t.`$feld`"] = $feld;
+        }
+    }
+    $selectTeile = [];
     $spaltenAnzeige = [];
-
-    foreach ($joinPlaene[$tabelle] ?? [] as $join) {
-
-        [$joinTabelle, $alias, $linksAlias, $linksSpalte, $rechtsSpalte] = $join;
-
-        $joinSql .= "
-        LEFT JOIN `$joinTabelle` AS `$alias`
-        ON `$linksAlias`.`$linksSpalte` = `$alias`.`$rechtsSpalte`
-    ";
-
-        // Spalten der verbundenen Tabelle ermitteln
-        $joinInfo = $pdo->query(
-            "SHOW COLUMNS FROM `$joinTabelle`"
-        )->fetchAll(PDO::FETCH_ASSOC);
-
-        foreach ($joinInfo as $info) {
-
-            $spalte = $info['Field'];
-            $neuerName = $alias . '__' . $spalte;
-
-            $selectSql[] =
-                "`$alias`.`$spalte` AS `$neuerName`";
-
-            $spaltenAnzeige[$neuerName] =
-                $joinTabelle . '.' . $spalte;
+    $index = 0;
+    foreach ($auswahl as $ausdruck => $titel) {
+        $alias = 'anzeige_' . $index++;
+        $selectTeile[] = "$ausdruck AS `$alias`";
+        $spaltenAnzeige[$alias] = $titel;
+    }
+    foreach ($primaerSchluessel as $pkIndex => $key) {
+        $selectTeile[] = "t.`$key` AS `__pk_$pkIndex`";
+    }
+    $group = $tabelle === 'adresse' ? ' GROUP BY t.adresse_id' : '';
+    $sql = 'SELECT ' . implode(', ', $selectTeile) . " FROM `$tabelle` t " . ($joins[$tabelle] ?? '') . $group;
+    $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    $spalten = array_keys($spaltenAnzeige);
+    foreach ($rows as &$row) {
+        foreach ($primaerSchluessel as $pkIndex => $key) {
+            $row[$key] = $row['__pk_' . $pkIndex] ?? null;
+            unset($row['__pk_' . $pkIndex]);
         }
     }
-
-    // Basisdatensätze und verbundene Daten gemeinsam abrufen
-    $sql = "
-    SELECT " . implode(', ', $selectSql) . "
-    FROM `$tabelle` AS `t`
-    $joinSql
-";
-
-    $stmt = $pdo->query($sql);
-    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    // Spaltenüberschriften vorbereiten
-    $spalten = !empty($rows)
-        ? array_keys($rows[0])
-        : $spalten;
-
-    foreach ($spalten as $spalte) {
-        if (!isset($spaltenAnzeige[$spalte])) {
-            $spaltenAnzeige[$spalte] = $spalte;
-        }
-    }
+    unset($row);
 
     // Suchfunktion
     $suche = trim($_GET['suche'] ?? '');
@@ -648,6 +668,15 @@ $anzahl = count($rows ?? []);
                         <label><?= htmlspecialchars($name) ?><?= $istPrimaer ? ' (Primärschlüssel)' : '' ?></label>
                         <?php if ($bearbeiten && $istPrimaer): ?>
                             <input type="text" class="readonly" value="<?= htmlspecialchars((string)$wert) ?>" disabled>
+                        <?php elseif (isset($dropdownOptionen[$name])): ?>
+                            <select name="werte[<?= htmlspecialchars($name) ?>]" <?= $info['Null'] === 'NO' ? 'required' : '' ?>>
+                                <?php if ($info['Null'] === 'YES'): ?><option value="">– Keine Auswahl –</option><?php endif; ?>
+                                <?php foreach ($dropdownOptionen[$name] as $option): ?>
+                                    <option value="<?= htmlspecialchars((string)$option['id']) ?>" <?= (string)$wert === (string)$option['id'] ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string)$option['text']) ?> (ID <?= htmlspecialchars((string)$option['id']) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
                         <?php elseif (preg_match('/text/', strtolower((string)$info['Type']))): ?>
                             <textarea name="werte[<?= htmlspecialchars($name) ?>]"><?= htmlspecialchars((string)$wert) ?></textarea>
                         <?php else: ?>
@@ -662,8 +691,12 @@ $anzahl = count($rows ?? []);
                 <?php endforeach; ?>
 
                 <div class="field">
-                    <label>Bild hochladen (optional → uploads/)</label>
+                    <label>Neues Produktbild hochladen (optional)</label>
                     <input type="file" name="bild_upload" accept="image/jpeg,image/png,image/gif,image/webp">
+                    <?php if ($bearbeiten && !empty($bearbeiten['bild'])): ?>
+                        <img class="bild-vorschau" src="<?= htmlspecialchars(bildPfad((string)$bearbeiten['bild'])) ?>" alt="Aktuelles Produktbild">
+                    <?php endif; ?>
+                    <small>JPG, PNG, GIF oder WEBP bis 5 MB. Beim Bearbeiten bleibt das bisherige Bild erhalten, wenn kein neues ausgewählt wird.</small>
                 </div>
 
                 <div class="edit-buttons">
@@ -693,9 +726,6 @@ $anzahl = count($rows ?? []);
 
                 <input type="text" name="suche" placeholder="Datensatz suchen ..." value="<?= htmlspecialchars($suche) ?>">
 
-                <h2>
-
-
                 <button type="submit">Suchen</button>
                 <a class="btn btn-cancel" href="?tabelle=<?= urlencode($tabelle) ?>">Zurücksetzen</a>
             </form>
@@ -721,7 +751,7 @@ $anzahl = count($rows ?? []);
                                             <?php if ($zellText !== '' && istBildSpalte($spalte, $zellText)): ?>
                                                 <img class="bild-vorschau" src="<?= htmlspecialchars(bildPfad($zellText)) ?>" alt="<?= htmlspecialchars($spalte) ?>">
                                             <?php else: ?>
-                                                <?= htmlspecialchars($zellText !== '' ? $zellText : 'NULL') ?>
+                                                <?= htmlspecialchars($zellText !== '' ? $zellText : '–') ?>
                                             <?php endif; ?>
                                         </td>
                                     <?php endforeach; ?>
@@ -745,7 +775,7 @@ $anzahl = count($rows ?? []);
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="<?= count($spalten) + ($joinAktiv ? 0 : 1) ?>" class="empty">
+                                <td colspan="<?= count($spalten) + 1 ?>" class="empty">
                                     Keine Datensätze gefunden.
                                 </td>
                             </tr>
