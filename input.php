@@ -35,7 +35,7 @@ unset($_SESSION['meldung']);
 $fehler = '';
 
 // Erlaubte Jahreszeiten für neue Produkte.
-$saisonOptionen = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
+$saisonOptionen = ['Frühling', 'Sommer', 'Herbst', 'Winter', 'Weihnachten'];
 
 // Hilfsfunktionen
 function whereBedingung(array $pk, array $primaerSchluessel, string $prefix = 'pk'): array
@@ -127,7 +127,7 @@ function bildUploadSpeichern(string $feld = 'bild_upload'): ?string
     if (!is_dir($ordner) && !mkdir($ordner, 0755, true)) {
         throw new Exception('Ordner uploads konnte nicht angelegt werden.');
     }
-    $name = uniqid('spaday_', true) . '.' . $erlaubt[$mime];
+    $name = uniqid('produkt_', true) . '.' . $erlaubt[$mime];
     if (!move_uploaded_file($_FILES[$feld]['tmp_name'], $ordner . '/' . $name)) {
         throw new Exception('Bild konnte nicht gespeichert werden.');
     }
@@ -386,7 +386,7 @@ try {
             if (!is_array($werte)) {
                 throw new Exception('Ungültige Eingabedaten.');
             }
-            if ($tabelle === 'produkt' && !in_array($werte['saison'] ?? '', array_merge($saisonOptionen, ['Weihnachten']), true)) {
+            if ($tabelle === 'produkt' && !in_array($werte['saison'] ?? '', $saisonOptionen, true)) {
                 throw new Exception('Bitte wähle eine gültige Jahreszeit aus.');
             }
 
@@ -583,7 +583,14 @@ try {
     }
 } catch (Throwable $e) {
     error_log($e->getMessage());
-    $fehler = $e->getMessage();
+    // SQLSTATE 23000: Verletzung einer Bedingung (Fremdschlüssel, UNIQUE, NOT NULL)
+    if ($e instanceof PDOException && $e->getCode() === '23000') {
+        $fehler = ($_POST['aktion'] ?? '') === 'loeschen'
+            ? 'Dieser Datensatz kann nicht gelöscht werden, weil andere Datensätze darauf verweisen.'
+            : 'Speichern nicht möglich: Ein Wert ist doppelt, fehlt oder verweist auf keinen Datensatz.';
+    } else {
+        $fehler = $e->getMessage();
+    }
     $rows = $rows ?? [];
     $spalten = $spalten ?? [];
     $bearbeiten = $bearbeiten ?? null;
@@ -598,10 +605,10 @@ $anzahl = count($rows ?? []);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SpaDay | Datenbankverwaltung</title>
+    <title>Scentax | Datenbankverwaltung</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap%22 rel=" stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -609,7 +616,7 @@ $anzahl = count($rows ?? []);
 
     <!-- SEITENLEISTE -->
     <aside class="sidebar">
-        <div class="logo">SpaDay</div>
+        <div class="logo">Scentax</div>
         <div class="logo-subtitle">WELLNESS & BEAUTY</div>
         <div class="nav-title">DATENBANKVERWALTUNG</div>
         <?php foreach ($tabellen as $name): ?>
@@ -617,18 +624,18 @@ $anzahl = count($rows ?? []);
                 <?= htmlspecialchars(ucfirst(str_replace('_', ' ', $name))) ?>
             </a>
         <?php endforeach; ?>
-        <div class="sidebar-footer">© 2026 SpaDay<br>Database Management</div>
+        <div class="sidebar-footer">© 2026 Scentax<br>Database Management</div>
     </aside>
 
     <!-- HAUPTBEREICH -->
     <main class="main">
         <div class="topbar">
-            <div class="topbar-label">SpaDay / Administration</div>
+            <div class="topbar-label">Scentax / Administration</div>
             <div class="admin">● Administrator</div>
         </div>
 
         <h1>Datenbankverwaltung</h1>
-        <p class="intro">Verwalte deine SpaDay-Daten an einem Ort. Du kannst Tabellen anlegen, Datensätze abrufen, erstellen, bearbeiten und löschen.</p>
+        <p class="intro">Verwalte deine Scentax-Daten an einem Ort. Du kannst Tabellen anlegen, Datensätze abrufen, erstellen, bearbeiten und löschen.</p>
 
         <?php if ($meldung): ?><div class="message"><?= htmlspecialchars($meldung) ?></div><?php endif; ?>
         <?php if ($fehler): ?><div class="error"><?= htmlspecialchars($fehler) ?></div><?php endif; ?>
@@ -657,12 +664,12 @@ $anzahl = count($rows ?? []);
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
                     <input type="hidden" name="aktion" value="tabelle_erstellen">
                     <div class="field">
-                        <label>Tabellenname</label>
-                        <input type="text" name="neue_tabelle" placeholder="z.B. gutscheine" required>
+                        <label for="neue_tabelle">Tabellenname</label>
+                        <input type="text" id="neue_tabelle" name="neue_tabelle" placeholder="z.B. gutscheine" required>
                     </div>
                     <div class="field">
-                        <label>Weitere Spalten (Name Typ, kommagetrennt)</label>
-                        <input type="text" name="neue_spalten" placeholder="titel VARCHAR(100), preis DECIMAL(8,2), bild VARCHAR(255)">
+                        <label for="neue_spalten">Weitere Spalten (Name Typ, kommagetrennt)</label>
+                        <input type="text" id="neue_spalten" name="neue_spalten" placeholder="titel VARCHAR(100), preis DECIMAL(8,2), bild VARCHAR(255)">
                     </div>
                     <div class="edit-buttons">
                         <button type="submit">Tabelle erstellen</button>
@@ -698,11 +705,11 @@ $anzahl = count($rows ?? []);
                     $wert = $bearbeiten[$name] ?? '';
                 ?>
                     <div class="field">
-                        <label><?= htmlspecialchars($name) ?><?= $istPrimaer ? ' (Primärschlüssel)' : '' ?></label>
+                        <label for="feld_<?= htmlspecialchars($name) ?>"><?= htmlspecialchars($name) ?><?= $istPrimaer ? ' (Primärschlüssel)' : '' ?></label>
                         <?php if ($bearbeiten && $istPrimaer): ?>
-                            <input type="text" class="readonly" value="<?= htmlspecialchars((string)$wert) ?>" disabled>
+                            <input type="text" id="feld_<?= htmlspecialchars($name) ?>" class="readonly" value="<?= htmlspecialchars((string)$wert) ?>" disabled>
                         <?php elseif ($tabelle === 'produkt' && $name === 'saison'): ?>
-                            <select name="werte[saison]" required>
+                            <select id="feld_saison" name="werte[saison]" required>
                                 <?php if ($bearbeiten && !in_array((string)$wert, $saisonOptionen, true)): ?>
                                     <option value="<?= htmlspecialchars((string)$wert) ?>" selected><?= htmlspecialchars((string)$wert) ?> (bisheriger Wert)</option>
                                 <?php endif; ?>
@@ -711,7 +718,7 @@ $anzahl = count($rows ?? []);
                                 <?php endforeach; ?>
                             </select>
                         <?php elseif (isset($dropdownOptionen[$name])): ?>
-                            <select name="werte[<?= htmlspecialchars($name) ?>]" <?= $info['Null'] === 'NO' ? 'required' : '' ?>>
+                            <select id="feld_<?= htmlspecialchars($name) ?>" name="werte[<?= htmlspecialchars($name) ?>]" <?= $info['Null'] === 'NO' ? 'required' : '' ?>>
                                 <?php if ($info['Null'] === 'YES'): ?><option value="">– Keine Auswahl –</option><?php endif; ?>
                                 <?php foreach ($dropdownOptionen[$name] as $option): ?>
                                     <option value="<?= htmlspecialchars((string)$option['id']) ?>" <?= (string)$wert === (string)$option['id'] ? 'selected' : '' ?>>
@@ -720,9 +727,10 @@ $anzahl = count($rows ?? []);
                                 <?php endforeach; ?>
                             </select>
                         <?php elseif (preg_match('/text/', strtolower((string)$info['Type']))): ?>
-                            <textarea name="werte[<?= htmlspecialchars($name) ?>]"><?= htmlspecialchars((string)$wert) ?></textarea>
+                            <textarea id="feld_<?= htmlspecialchars($name) ?>" name="werte[<?= htmlspecialchars($name) ?>]"><?= htmlspecialchars((string)$wert) ?></textarea>
                         <?php else: ?>
                             <input
+                                id="feld_<?= htmlspecialchars($name) ?>"
                                 type="<?= feldTyp($info['Type']) ?>"
                                 name="werte[<?= htmlspecialchars($name) ?>]"
                                 value="<?= htmlspecialchars((string)$wert) ?>"
@@ -734,8 +742,8 @@ $anzahl = count($rows ?? []);
 
                 <?php if ($tabelle === 'produkt'): ?>
                     <div class="field">
-                        <label>Neues Produktbild hochladen (optional)</label>
-                        <input type="file" name="bild_upload" accept="image/jpeg,image/png,image/gif,image/webp">
+                        <label for="bild_upload">Neues Produktbild hochladen (optional)</label>
+                        <input type="file" id="bild_upload" name="bild_upload" accept="image/jpeg,image/png,image/gif,image/webp">
                         <?php if ($bearbeiten && !empty($bearbeiten['bild'])): ?>
                             <img class="bild-vorschau" src="<?= htmlspecialchars(bildPfad((string)$bearbeiten['bild'])) ?>" alt="Aktuelles Produktbild">
                         <?php endif; ?>
@@ -752,7 +760,7 @@ $anzahl = count($rows ?? []);
             </form>
         </section>
 
-        <!-- DATEN ANZEIGEN (GET, SUCHE & INNER JOIN) -->
+        <!-- DATEN ANZEIGEN (GET, SUCHE & LEFT JOIN) -->
         <section class="content-card">
             <div class="card-heading">
                 <h2><?= htmlspecialchars(ucfirst(str_replace('_', ' ', $tabelle))) ?> · Automatische Verbindungen</h2>
@@ -760,7 +768,7 @@ $anzahl = count($rows ?? []);
             </div>
 
             <form method="GET" class="filter-form">
-                <select name="tabelle">
+                <select name="tabelle" aria-label="Tabelle auswählen">
                     <?php foreach ($tabellen as $name): ?>
                         <option value="<?= htmlspecialchars($name) ?>" <?= $tabelle === $name ? 'selected' : '' ?>>
                             <?= htmlspecialchars(ucfirst(str_replace('_', ' ', $name))) ?>
@@ -768,7 +776,7 @@ $anzahl = count($rows ?? []);
                     <?php endforeach; ?>
                 </select>
 
-                <input type="text" name="suche" placeholder="Datensatz suchen ..." value="<?= htmlspecialchars($suche) ?>">
+                <input type="text" name="suche" aria-label="Datensatz suchen" placeholder="Datensatz suchen ..." value="<?= htmlspecialchars($suche) ?>">
 
                 <button type="submit">Suchen</button>
                 <a class="btn btn-cancel" href="?tabelle=<?= urlencode($tabelle) ?>">Zurücksetzen</a>
@@ -824,32 +832,32 @@ $anzahl = count($rows ?? []);
                                 </td>
                             </tr>
                         <?php endif; ?>
-                        <script>
-                            // Scrollposition beim Neuladen speichern
-                            window.addEventListener('beforeunload', function() {
-                                sessionStorage.setItem(
-                                    'spaday_scroll',
-                                    window.scrollY
-                                );
-                            });
-
-                            // Scrollposition nach dem Laden wiederherstellen
-                            window.addEventListener('load', function() {
-                                const position = sessionStorage.getItem('spaday_scroll');
-
-                                if (position !== null) {
-                                    window.scrollTo(0, Number(position));
-                                    sessionStorage.removeItem('spaday_scroll');
-                                }
-                            });
-                        </script>
                     </tbody>
                 </table>
             </div>
         </section>
 
-        <div class="footer">SpaDay · Leonie Ringwald, Anja Wolf, Talitha Lötscher, Rahel Allemann</div>
+        <div class="footer">Scentax · Leonie Ringwald, Anja Wolf, Talitha Lötscher, Rahel Allemann</div>
     </main>
+    <script>
+        // Scrollposition beim Neuladen speichern
+        window.addEventListener('beforeunload', function() {
+            sessionStorage.setItem(
+                'spaday_scroll',
+                window.scrollY
+            );
+        });
+
+        // Scrollposition nach dem Laden wiederherstellen
+        window.addEventListener('load', function() {
+            const position = sessionStorage.getItem('spaday_scroll');
+
+            if (position !== null) {
+                window.scrollTo(0, Number(position));
+                sessionStorage.removeItem('spaday_scroll');
+            }
+        });
+    </script>
 </body>
 
 </html>
