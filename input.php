@@ -190,7 +190,7 @@ try {
             }
 
             $defs = ["`id` INT AUTO_INCREMENT PRIMARY KEY"];
-            foreach (array_filter(array_map('trim', explode(',', $spaltenEingabe))) as $sp) {
+            foreach (array_filter(array_map('trim', preg_split('/,(?![^()]*\))/', $spaltenEingabe))) as $sp) {
                 if (!preg_match('/^([a-z][a-z0-9_]{0,30})\s+(VARCHAR\(\d+\)|INT|DECIMAL\(\d+,\d+\)|TEXT|DATE)$/i', $sp, $m)) {
                     throw new Exception('Ungültige Spaltendefinition: ' . $sp);
                 }
